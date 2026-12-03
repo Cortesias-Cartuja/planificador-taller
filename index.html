@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Planificación del Taller · Tablero Kanban</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #1e3a8a;
+      --primary-hover: #1d4ed8;
+      --accent: #0284c7;
+      --ok-bg: #ecfdf5;
+      --ok-border: #6ee7b7;
+      --ok-text: #065f46;
+      --warn-bg: #fff7ed;
+      --warn-border: #fb923c;
+      --warn-badge: #ea580c;
+      --warn-text: #9a3412;
+      --danger-bg: #fef2f2;
+      --danger-border: #f87171;
+      --danger-badge: #dc2626;
+      --danger-text: #991b1b;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+      --radius: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* CABECERA */
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      padding: 16px 24px;
+      box-shadow: var(--shadow-md);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .header-top {
+      max-width: 1600px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand h1 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand p {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      margin-top: 3px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .search-box {
+      position: relative;
+    }
+
+    .search-box input {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      width: 210px;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    .search-box input::placeholder {
+      color: #cbd5e1;
+    }
+
+    .search-box input:focus {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: #93c5fd;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, transform 0.1s;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: #3b82f6;
+    }
+
+    .btn-light {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+
+    .btn-light:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    .btn-success {
+      background: #059669;
+      color: #ffffff;
+    }
+
+    .btn-success:hover {
+      background: #10b981;
+    }
+
+    .btn-danger-outline {
+      background: transparent;
+      color: #fecaca;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+    }
+
+    .btn-danger-outline:hover {
+      background: rgba(220, 38, 38, 0.25);
+      color: #ffffff;
+    }
+
+    /* BARRA DE RESUMEN Y LEYENDA */
+    .subbar {
+      max-width: 1600px;
+      width: 100%;
+      margin: 14px auto 0;
+      padding: 0 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .stat-pill {
+      background: var(--surface);
+      border: 1px solid var(--border-light);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stat-pill strong {
+      color: var(--text);
+      font-size: 0.88rem;
+    }
+
+    .stat-pill.warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }
+
+    .stat-pill.warn strong {
+      color: var(--warn-badge);
+    }
+
+    .stat-pill.danger {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger-text);
+    }
+
+    .stat-pill.danger strong {
+      color: var(--danger-badge);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .dot-ok { background: #10b981; }
+    .dot-warn { background: #ea580c; }
+    .dot-danger { background: #dc2626; }
+
+    /* TABLERO KANBAN */
+    main {
+      flex: 1;
+      max-width: 1600px;
+      width: 100%;
+      margin: 14px auto 24px;
+      padding: 0 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(240px, 1fr));
+      gap: 14px;
+      align-items: start;
+      overflow-x: auto;
+      padding-bottom: 6px;
+    }
+
+    .column {
+      background: #e2e8f0;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 460px;
+      max-height: calc(100vh - 230px);
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .column.drag-over {
+      background: #dbeafe;
+      border-color: #2563eb;
+      box-shadow: inset 0 0 0 2px #3b82f6;
+    }
+
+    .column-header {
+      padding: 12px 14px;
+      background: var(--surface);
+      border-bottom: 2px solid var(--border);
+      border-radius: var(--radius) var(--radius) 0 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+
+    .column-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--primary);
+      text-transform: uppercase;
+    }
+
+    .column-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .count-badge {
+      background: #e2e8f0;
+      color: #1e293b;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .btn-add-col {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      font-weight: 800;
+      font-size: 1rem;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-add-col:hover {
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    .column-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .empty-placeholder {
+      border: 2px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 22px 12px;
+      text-align: center;
+      color: #64748b;
+      font-size: 0.8rem;
+    }
+
+    /* TARJETAS */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid #10b981;
+      border-radius: 8px;
+      padding: 11px 12px;
+      box-shadow: var(--shadow-sm);
+      cursor: grab;
+      transition: transform 0.12s, box-shadow 0.12s;
+      position: relative;
+    }
+
+    .card:hover {
+      box-shadow: var(--shadow-md);
+      transform: translateY(-1px);
+    }
+
+    .card.dragging {
+      opacity: 0.45;
+      cursor: grabbing;
+    }
+
+    /* ESTADOS DE DÍAS NATURALES (DÍA 5 NARANJA / DÍA 6+ ROJO) */
+    .card.status-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      border-left: 5px solid var(--warn-badge);
+    }
+
+    .card.status-danger {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      border-left: 5px solid var(--danger-badge);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .plate {
+      font-family: "Consolas", "Monaco", monospace;
+      font-size: 0.96rem;
+      font-weight: 800;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 2px 8px;
+      border-radius: 5px;
+      letter-spacing: 0.05em;
+    }
+
+    .days-badge {
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border: 1px solid var(--ok-border);
+      white-space: nowrap;
+    }
+
+    .card.status-warn .days-badge {
+      background: var(--warn-badge);
+      color: #ffffff;
+      border-color: var(--warn-badge);
+    }
+
+    .card.status-danger .days-badge {
+      background: var(--danger-badge);
+      color: #ffffff;
+      border-color: var(--danger-badge);
+    }
+
+    .card-desc {
+      font-size: 0.86rem;
+      color: var(--text);
+      line-height: 1.38;
+      margin-bottom: 8px;
+      word-break: break-word;
+    }
+
+    .card-tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #bae6fd;
+      margin-bottom: 8px;
+    }
+
+    .card-tag.empty {
+      display: none;
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      border-top: 1px solid rgba(148, 163, 184, 0.25);
+      padding-top: 7px;
+      gap: 6px;
+    }
+
+    .card-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .day-select-mini {
+      font-size: 0.72rem;
+      padding: 2px 4px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      padding: 2px 5px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .icon-btn:hover {
+      background: rgba(15, 23, 42, 0.08);
+      color: var(--text);
+    }
+
+    .icon-btn.del:hover {
+      background: #fee2e2;
+      color: #dc2626;
+    }
+
+    /* BANDEJA SIN ASIGNAR */
+    .unassigned-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .unassigned-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .unassigned-header h2 {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .unassigned-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 10px;
+      min-height: 44px;
+    }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 460px;
+      box-shadow: 0 20px 35px rgba(15, 23, 42, 0.25);
+      overflow: hidden;
+      animation: popIn 0.15s ease-out;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.96); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .modal-header {
+      padding: 14px 18px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-header h3 {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 1.3rem;
+      cursor: pointer;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+
+    .modal-body {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .form-group label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 0.88rem;
+      font-family: inherit;
+      color: var(--text);
+      outline: none;
+    }
+
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .modal-footer {
+      padding: 12px 18px;
+      background: #f8fafc;
+      border-top: 1px solid var(--border-light);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .btn-secondary {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+
+    .btn-secondary:hover {
+      background: #cbd5e1;
+    }
+
+    /* TOAST */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s;
+      z-index: 200;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 1100px) {
+      .board {
+        grid-template-columns: repeat(5, minmax(260px, 1fr));
+      }
+    }
+
+    @media print {
+      header .toolbar, .icon-btn, .day-select-mini, .btn-add-col {
+        display: none !important;
+      }
+      body {
+        background: #ffffff;
+      }
+      .column {
+        max-height: none;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-top">
+      <div class="brand">
+        <h1>🔧 PLANIFICACIÓN DEL TALLER</h1>
+        <p>Tablero Kanban semanal · Arrastra las tarjetas entre días o importa/exporta tu Excel</p>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <input type="text" id="searchInput" placeholder="Buscar matrícula, avería o aviso..." />
+        </div>
+        <button class="btn btn-primary" id="btnNewVehicle">+ Nuevo vehículo</button>
+        <label class="btn btn-light" for="excelInput" title="Cargar Planificador_Taller.xlsx">
+          📥 Importar Excel
+        </label>
+        <input type="file" id="excelInput" accept=".xlsx,.xls" style="display:none" />
+        <button class="btn btn-success" id="btnExportExcel" title="Descargar Excel actualizado">
+          📤 Exportar Excel
+        </button>
+        <button class="btn btn-light" onclick="window.print()" title="Imprimir tablero">
+          🖨️ Imprimir
+        </button>
+        <button class="btn btn-danger-outline" id="btnClearAll" title="Vaciar tablero">
+          🗑️ Vaciar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="subbar">
+    <div class="stats" id="statsBar">
+      <div class="stat-pill">Total vehículos: <strong id="statTotal">0</strong></div>
+      <div class="stat-pill">En plazo (1-4 días): <strong id="statOk">0</strong></div>
+      <div class="stat-pill warn">Aviso Día 5: <strong id="statWarn">0</strong></div>
+      <div class="stat-pill danger">Crítico Día 6+: <strong id="statDanger">0</strong></div>
+    </div>
+
+    <div class="legend">
+      <span>Contador en días naturales (entrada = Día 1):</span>
+      <span class="legend-item"><span class="dot dot-ok"></span> Días 1–4</span>
+      <span class="legend-item"><span class="dot dot-warn"></span> Día 5 (Naranja)</span>
+      <span class="legend-item"><span class="dot dot-danger"></span> Día 6 o más (Rojo)</span>
+    </div>
+  </div>
+
+  <main>
+    <section class="board" id="kanbanBoard">
+      <div class="column" data-day="Lunes">
+        <div class="column-header">
+          <span class="column-title">Lunes</span>
+          <div class="column-actions">
+            <span class="count-badge" id="count-Lunes">0</span>
+            <button class="btn-add-col" data-add-day="Lunes" title="Añadir al Lunes">+</button>
+          </div>
+        </div>
+        <div class="column-body" id="col-Lunes"></div>
+      </div>
+
+      <div class="column" data-day="Martes">
+        <div class="column-header">
+          <span class="column-title">Martes</span>
+          <div class="column-actions">
+            <span class="count-badge" id="count-Martes">0</span>
+            <button class="btn-add-col" data-add-day="Martes" title="Añadir al Martes">+</button>
+          </div>
+        </div>
+        <div class="column-body" id="col-Martes"></div>
+      </div>
+
+      <div class="column" data-day="Miércoles">
+        <div class="column-header">
+          <span class="column-title">Miércoles</span>
+          <div class="column-actions">
+            <span class="count-badge" id="count-Miércoles">0</span>
+            <button class="btn-add-col" data-add-day="Miércoles" title="Añadir al Miércoles">+</button>
+          </div>
+        </div>
+        <div class="column-body" id="col-Miércoles"></div>
+      </div>
+
+      <div class="column" data-day="Jueves">
+        <div class="column-header">
+          <span class="column-title">Jueves</span>
+          <div class="column-actions">
+            <span class="count-badge" id="count-Jueves">0</span>
+            <button class="btn-add-col" data-add-day="Jueves" title="Añadir al Jueves">+</button>
+          </div>
+        </div>
+        <div class="column-body" id="col-Jueves"></div>
+      </div>
+
+      <div class="column" data-day="Viernes">
+        <div class="column-header">
+          <span class="column-title">Viernes</span>
+          <div class="column-actions">
+            <span class="count-badge" id="count-Viernes">0</span>
+            <button class="btn-add-col" data-add-day="Viernes" title="Añadir al Viernes">+</button>
+          </div>
+        </div>
+        <div class="column-body" id="col-Viernes"></div>
+      </div>
+    </section>
+
+    <section class="unassigned-section column" data-day="Sin asignar" style="min-height:auto; max-height:none; background:#ffffff;">
+      <div class="unassigned-header">
+        <h2>📋 Pendientes de asignar día (<span id="count-Sin asignar">0</span>)</h2>
+        <span style="font-size:0.78rem; color:#64748b;">Puedes arrastrar tarjetas aquí o hacia cualquier día de la semana</span>
+      </div>
+      <div class="unassigned-grid" id="col-Sin asignar"></div>
+    </section>
+  </main>
+
+  <!-- MODAL AÑADIR / EDITAR VEHÍCULO -->
+  <div class="modal-backdrop" id="vehicleModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">Añadir vehículo</h3>
+        <button class="modal-close" id="btnCloseModal">&times;</button>
+      </div>
+      <form id="vehicleForm">
+        <div class="modal-body">
+          <input type="hidden" id="vehicleId" />
+          <div class="form-row">
+            <div class="form-group">
+              <label for="fPlate">Matrícula *</label>
+              <input type="text" id="fPlate" placeholder="Ej. 1234 ABC" required style="text-transform:uppercase; font-weight:700;" />
+            </div>
+            <div class="form-group">
+              <label for="fDay">Día asignado</label>
+              <select id="fDay">
+                <option value="Lunes">Lunes</option>
+                <option value="Martes">Martes</option>
+                <option value="Miércoles">Miércoles</option>
+                <option value="Jueves">Jueves</option>
+                <option value="Viernes">Viernes</option>
+                <option value="Sin asignar">Sin asignar</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="fDesc">Reparación / descripción</label>
+            <textarea id="fDesc" rows="2" placeholder="Ej. Revisión general, cambio distribución, diagnosis..."></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="fTag">Etiqueta / aviso</label>
+              <input type="text" id="fTag" placeholder="Ej. Esperando pieza, Urgente, Cita..." />
+            </div>
+            <div class="form-group">
+              <label for="fEntryDate">Fecha de entrada</label>
+              <input type="date" id="fEntryDate" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btnCancelModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar vehículo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = "planificador_taller_kanban_v1";
+    const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"];
+
+    let vehicles = [];
+    let draggedId = null;
+
+    // Utilidad: fecha de hoy en formato YYYY-MM-DD local
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    // Cálculo exacto como Excel: MAX(0, TODAY() - Fecha_entrada + 1)
+    function calcNaturalDays(entryDateStr) {
+      if (!entryDateStr) return null;
+      const parts = entryDateStr.split("-");
+      if (parts.length !== 3) return null;
+      const entry = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffMs = today - entry;
+      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
+      return Math.max(0, diffDays);
+    }
+
+    function formatDisplayDate(isoStr) {
+      if (!isoStr) return "Sin fecha";
+      const [y, m, d] = isoStr.split("-");
+      if (!y || !m || !d) return isoStr;
+      return `${d}/${m}/${y}`;
+    }
+
+    function normalizeDay(rawDay) {
+      if (!rawDay) return "Sin asignar";
+      const clean = String(rawDay).trim().toLowerCase();
+      if (clean.startsWith("lun")) return "Lunes";
+      if (clean.startsWith("mar")) return "Martes";
+      if (clean.startsWith("mié") || clean.startsWith("mie")) return "Miércoles";
+      if (clean.startsWith("jue")) return "Jueves";
+      if (clean.startsWith("vie")) return "Viernes";
+      return "Sin asignar";
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.remove("show"), 2800);
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(vehicles));
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          vehicles = JSON.parse(raw);
+          return;
+        }
+      } catch (e) {
+        console.error("Error leyendo localStorage:", e);
+      }
+      vehicles = [];
+    }
+
+    function escapeHTML(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderBoard() {
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const allCols = [...DAYS, "Sin asignar"];
+
+      // Limpiar columnas
+      allCols.forEach(day => {
+        const colEl = document.getElementById(`col-${day}`);
+        if (colEl) colEl.innerHTML = "";
+      });
+
+      let countTotal = 0;
+      let countOk = 0;
+      let countWarn = 0;
+      let countDanger = 0;
+
+      const filtered = vehicles.filter(v => {
+        if (!query) return true;
+        return (
+          (v.plate && v.plate.toLowerCase().includes(query)) ||
+          (v.desc && v.desc.toLowerCase().includes(query)) ||
+          (v.tag && v.tag.toLowerCase().includes(query))
+        );
+      });
+
+      const countsByDay = {
+        "Lunes": 0,
+        "Martes": 0,
+        "Miércoles": 0,
+        "Jueves": 0,
+        "Viernes": 0,
+        "Sin asignar": 0
+      };
+
+      filtered.forEach(v => {
+        const day = normalizeDay(v.day);
+        countsByDay[day] = (countsByDay[day] || 0) + 1;
+        countTotal++;
+
+        const days = calcNaturalDays(v.entryDate);
+        let statusClass = "";
+        let daysLabel = "Días: —";
+
+        if (days !== null) {
+          daysLabel = days === 1 ? "Día 1" : `Día ${days}`;
+          if (days >= 6) {
+            statusClass = "status-danger";
+            countDanger++;
+          } else if (days === 5) {
+            statusClass = "status-warn";
+            countWarn++;
+          } else {
+            countOk++;
+          }
+        } else {
+          countOk++;
+        }
+
+        const card = document.createElement("article");
+        card.className = `card ${statusClass}`;
+        card.draggable = true;
+        card.dataset.id = v.id;
+
+        card.innerHTML = `
+          <div class="card-top">
+            <span class="plate">${escapeHTML(v.plate)}</span>
+            <span class="days-badge">${daysLabel}</span>
+          </div>
+          <div class="card-desc">${escapeHTML(v.desc || "Sin descripción")}</div>
+          <div class="card-tag ${v.tag ? "" : "empty"}">🏷️ ${escapeHTML(v.tag)}</div>
+          <div class="card-meta">
+            <span>📅 ${formatDisplayDate(v.entryDate)}</span>
+            <div class="card-controls">
+              <select class="day-select-mini" title="Mover de día" data-move-id="${v.id}">
+                ${allCols.map(d => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}
+              </select>
+              <button class="icon-btn" title="Editar" data-edit-id="${v.id}">✏️</button>
+              <button class="icon-btn del" title="Eliminar" data-del-id="${v.id}">✕</button>
+            </div>
+          </div>
+        `;
+
+        // Eventos Drag & Drop de tarjeta
+        card.addEventListener("dragstart", (e) => {
+          draggedId = v.id;
+          card.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", v.id);
+        });
+
+        card.addEventListener("dragend", () => {
+          draggedId = null;
+          card.classList.remove("dragging");
+          document.querySelectorAll(".column").forEach(c => c.classList.remove("drag-over"));
+        });
+
+        const targetContainer = document.getElementById(`col-${day}`);
+        if (targetContainer) {
+          targetContainer.appendChild(card);
+        }
+      });
+
+      // Placeholders si alguna columna queda vacía
+      DAYS.forEach(day => {
+        const colEl = document.getElementById(`col-${day}`);
+        if (colEl && colEl.children.length === 0) {
+          colEl.innerHTML = `<div class="empty-placeholder">Arrastra aquí o pulsa <strong>+</strong></div>`;
+        }
+      });
+
+      const unassignedEl = document.getElementById("col-Sin asignar");
+      if (unassignedEl && unassignedEl.children.length === 0) {
+        unassignedEl.innerHTML = `<div class="empty-placeholder" style="grid-column: 1 / -1; padding: 12px;">No hay vehículos pendientes de asignar día.</div>`;
+      }
+
+      // Actualizar contadores
+      allCols.forEach(day => {
+        const badge = document.getElementById(`count-${day}`);
+        if (badge) badge.textContent = countsByDay[day] || 0;
+      });
+
+      document.getElementById("statTotal").textContent = countTotal;
+      document.getElementById("statOk").textContent = countOk;
+      document.getElementById("statWarn").textContent = countWarn;
+      document.getElementById("statDanger").textContent = countDanger;
+    }
+
+    // Configurar zonas Drop en columnas
+    function setupDragAndDrop() {
+      document.querySelectorAll(".column").forEach(col => {
+        col.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          col.classList.add("drag-over");
+        });
+
+        col.addEventListener("dragleave", (e) => {
+          if (!col.contains(e.relatedTarget)) {
+            col.classList.remove("drag-over");
+          }
+        });
+
+        col.addEventListener("drop", (e) => {
+          e.preventDefault();
+          col.classList.remove("drag-over");
+          const id = draggedId || e.dataTransfer.getData("text/plain");
+          const targetDay = col.dataset.day;
+          if (!id || !targetDay) return;
+
+          const idx = vehicles.findIndex(item => item.id === id);
+          if (idx !== -1 && vehicles[idx].day !== targetDay) {
+            vehicles[idx].day = targetDay;
+            saveState();
+            renderBoard();
+            showToast(`Vehículo ${vehicles[idx].plate} movido a ${targetDay}`);
+          }
+        });
+      });
+    }
+
+    // Modal control
+    const modal = document.getElementById("vehicleModal");
+    const form = document.getElementById("vehicleForm");
+
+    function openModal(vehicle = null, defaultDay = "Lunes") {
+      document.getElementById("modalTitle").textContent = vehicle ? "Editar vehículo" : "Añadir vehículo al tablero";
+      document.getElementById("vehicleId").value = vehicle ? vehicle.id : "";
+      document.getElementById("fPlate").value = vehicle ? vehicle.plate : "";
+      document.getElementById("fDay").value = vehicle ? normalizeDay(vehicle.day) : defaultDay;
+      document.getElementById("fDesc").value = vehicle ? vehicle.desc : "";
+      document.getElementById("fTag").value = vehicle ? vehicle.tag : "";
+      document.getElementById("fEntryDate").value = vehicle ? (vehicle.entryDate || "") : getTodayISO();
+      modal.classList.add("open");
+      setTimeout(() => document.getElementById("fPlate").focus(), 50);
+    }
+
+    function closeModal() {
+      modal.classList.remove("open");
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = document.getElementById("vehicleId").value;
+      const plate = document.getElementById("fPlate").value.trim().toUpperCase();
+      const day = document.getElementById("fDay").value;
+      const desc = document.getElementById("fDesc").value.trim();
+      const tag = document.getElementById("fTag").value.trim();
+      const entryDate = document.getElementById("fEntryDate").value;
+
+      if (!plate) return;
+
+      if (id) {
+        const idx = vehicles.findIndex(v => v.id === id);
+        if (idx !== -1) {
+          vehicles[idx] = { ...vehicles[idx], plate, day, desc, tag, entryDate };
+          showToast(`Vehículo ${plate} actualizado`);
+        }
+      } else {
+        vehicles.push({
+          id: "v_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          plate,
+          day,
+          desc,
+          tag,
+          entryDate
+        });
+        showToast(`Vehículo ${plate} añadido a ${day}`);
+      }
+
+      saveState();
+      renderBoard();
+      closeModal();
+    });
+
+    // Delegación de eventos en botones de tarjetas y columnas
+    document.addEventListener("click", (e) => {
+      const addDayBtn = e.target.closest("[data-add-day]");
+      if (addDayBtn) {
+        openModal(null, addDayBtn.dataset.addDay);
+        return;
+      }
+
+      const editBtn = e.target.closest("[data-edit-id]");
+      if (editBtn) {
+        const v = vehicles.find(item => item.id === editBtn.dataset.editId);
+        if (v) openModal(v);
+        return;
+      }
+
+      const delBtn = e.target.closest("[data-del-id]");
+      if (delBtn) {
+        const v = vehicles.find(item => item.id === delBtn.dataset.delId);
+        if (v && confirm(`¿Eliminar el vehículo ${v.plate} del tablero?`)) {
+          vehicles = vehicles.filter(item => item.id !== v.id);
+          saveState();
+          renderBoard();
+          showToast(`Vehículo ${v.plate} eliminado`);
+        }
+      }
+    });
+
+    document.addEventListener("change", (e) => {
+      const moveSel = e.target.closest("[data-move-id]");
+      if (moveSel) {
+        const idx = vehicles.findIndex(v => v.id === moveSel.dataset.moveId);
+        if (idx !== -1) {
+          vehicles[idx].day = moveSel.value;
+          saveState();
+          renderBoard();
+          showToast(`Vehículo ${vehicles[idx].plate} movido a ${moveSel.value}`);
+        }
+      }
+    });
+
+    document.getElementById("btnNewVehicle").addEventListener("click", () => openModal(null, "Lunes"));
+    document.getElementById("btnCloseModal").addEventListener("click", closeModal);
+    document.getElementById("btnCancelModal").addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    document.getElementById("searchInput").addEventListener("input", renderBoard);
+
+    document.getElementById("btnClearAll").addEventListener("click", () => {
+      if (vehicles.length === 0) return;
+      if (confirm("¿Seguro que quieres vaciar todas las tarjetas del tablero?")) {
+        vehicles = [];
+        saveState();
+        renderBoard();
+        showToast("Tablero vaciado");
+      }
+    });
+
+    // IMPORTAR EXCEL (.xlsx) COMPATIBLE CON Planificador_Taller.xlsx
+    function parseExcelDate(val) {
+      if (!val) return "";
+      if (val instanceof Date && !isNaN(val)) {
+        const y = val.getFullYear();
+        const m = String(val.getMonth() + 1).padStart(2, "0");
+        const d = String(val.getDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+      }
+      if (typeof val === "number") {
+        // Número serie fecha Excel
+        const utcDays = Math.floor(val - 25569);
+        const dateObj = new Date(utcDays * 86400 * 1000);
+        if (!isNaN(dateObj)) {
+          const y = dateObj.getUTCFullYear();
+          const m = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
+          const d = String(dateObj.getUTCDate()).padStart(2, "0");
+          return `${y}-${m}-${d}`;
+        }
+      }
+      const str = String(val).trim();
+      // Formato DD/MM/YYYY o DD-MM-YYYY
+      const matchDMY = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (matchDMY) {
+        return `${matchDMY[3]}-${matchDMY[2].padStart(2, "0")}-${matchDMY[1].padStart(2, "0")}`;
+      }
+      // Formato YYYY-MM-DD
+      const matchYMD = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+      if (matchYMD) {
+        return `${matchYMD[1]}-${matchYMD[2].padStart(2, "0")}-${matchYMD[3].padStart(2, "0")}`;
+      }
+      return "";
+    }
+
+    document.getElementById("excelInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const workbook = XLSX.read(data, { type: "array", cellDates: true });
+          const sheetName = workbook.SheetNames.includes("Tablero") ? "Tablero" : workbook.SheetNames[0];
+          const sheet = workbook.Sheets[sheetName];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+
+          // Localizar fila de encabezados ("Matrícula")
+          let headerRowIdx = -1;
+          for (let i = 0; i < rows.length; i++) {
+            const firstCell = String(rows[i][0] || "").trim().toLowerCase();
+            if (firstCell === "matrícula" || firstCell === "matricula") {
+              headerRowIdx = i;
+              break;
+            }
+          }
+
+          if (headerRowIdx === -1) {
+            alert("No se encontró la tabla de vehículos con la columna 'Matrícula' en el Excel.");
+            return;
+          }
+
+          const imported = [];
+          for (let r = headerRowIdx + 1; r < rows.length; r++) {
+            const row = rows[r];
+            const plate = String(row[0] || "").trim().toUpperCase();
+            if (!plate) continue;
+
+            const desc = String(row[1] || "").trim();
+            const day = normalizeDay(row[2]);
+            const tag = String(row[3] || "").trim();
+            const entryDate = parseExcelDate(row[4]);
+
+            imported.push({
+              id: "v_" + Date.now() + "_" + r + "_" + Math.random().toString(36).slice(2, 5),
+              plate,
+              desc,
+              day,
+              tag,
+              entryDate
+            });
+          }
+
+          if (imported.length === 0) {
+            alert("El archivo Excel no contiene filas con matrícula rellena.");
+            return;
+          }
+
+          if (vehicles.length > 0) {
+            const replace = confirm(
+              `Se han leído ${imported.length} vehículos del Excel.\n\nPulsa ACEPTAR para reemplazar el tablero actual o CANCELAR para añadirlos a los existentes.`
+            );
+            vehicles = replace ? imported : [...vehicles, ...imported];
+          } else {
+            vehicles = imported;
+          }
+
+          saveState();
+          renderBoard();
+          showToast(`Importados ${imported.length} vehículos correctamente`);
+        } catch (err) {
+          console.error(err);
+          alert("Error al leer el archivo Excel. Comprueba que sea un .xlsx válido.");
+        } finally {
+          e.target.value = "";
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    // EXPORTAR EXCEL (.xlsx) CON ESTRUCTURA COMPATIBLE CON Planificador_Taller.xlsx
+    document.getElementById("btnExportExcel").addEventListener("click", () => {
+      const wb = XLSX.utils.book_new();
+
+      const byDay = {
+        Lunes: [],
+        Martes: [],
+        Miércoles: [],
+        Jueves: [],
+        Viernes: []
+      };
+
+      vehicles.forEach(v => {
+        const d = normalizeDay(v.day);
+        if (byDay[d]) {
+          const days = calcNaturalDays(v.entryDate);
+          const cardText = [
+            `MATRÍCULA: ${v.plate}`,
+            v.desc || "",
+            `DÍAS: ${days === null ? "—" : days}`,
+            `ETIQUETA: ${v.tag || ""}`
+          ].join("\n");
+          byDay[d].push(cardText);
+        }
+      });
+
+      const maxCards = Math.max(1, ...DAYS.map(d => byDay[d].length));
+
+      const aoa = [
+        ["PLANIFICACIÓN DEL TALLER", "", "", "", "", ""],
+        ["Tablero sencillo: añade cada vehículo en la tabla inferior y selecciona el día para colocarlo.", "", "", "", "", ""],
+        ["", "", "", "", "", ""],
+        ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", ""]
+      ];
+
+      for (let i = 0; i < maxCards; i++) {
+        aoa.push([
+          byDay["Lunes"][i] || "",
+          byDay["Martes"][i] || "",
+          byDay["Miércoles"][i] || "",
+          byDay["Jueves"][i] || "",
+          byDay["Viernes"][i] || "",
+          ""
+        ]);
+      }
+
+      aoa.push(["", "", "", "", "", ""]);
+      aoa.push(["VEHÍCULOS · AÑADE O MODIFICA AQUÍ", "", "", "", "", ""]);
+      aoa.push(["El contador usa días naturales y cuenta la fecha de entrada como día 1. Día 5 naranja · Día 6 o más rojo.", "", "", "", "", ""]);
+      aoa.push(["Matrícula", "Reparación / descripción", "Día", "Etiqueta / aviso", "Fecha de entrada", "Tarjeta"]);
+
+      vehicles.forEach(v => {
+        const days = calcNaturalDays(v.entryDate);
+        const cardFormulaText = `MATRÍCULA: ${v.plate}\n${v.desc || ""}\nDÍAS: ${days === null ? "—" : days}\nETIQUETA: ${v.tag || ""}`;
+        const dayVal = DAYS.includes(v.day) ? v.day : "";
+        aoa.push([
+          v.plate,
+          v.desc || "",
+          dayVal,
+          v.tag || "",
+          v.entryDate || "",
+          cardFormulaText
+        ]);
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws["!cols"] = [
+        { wch: 24 },
+        { wch: 30 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 34 }
+      ];
+
+      XLSX.utils.book_append_sheet(wb, ws, "Tablero");
+      XLSX.writeFile(wb, `Planificador_Taller_${getTodayISO()}.xlsx`);
+      showToast("Excel exportado correctamente");
+    });
+
+    // Inicialización
+    loadState();
+    setupDragAndDrop();
+    renderBoard();
+  </script>
+</body>
+</html>
