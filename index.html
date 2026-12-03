@@ -76,6 +76,32 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .sync-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.2);
+      color: #a7f3d0;
+      border: 1px solid rgba(110, 231, 183, 0.45);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sync-badge.offline {
+      background: rgba(245, 158, 11, 0.22);
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+
+    .sync-badge.error {
+      background: rgba(239, 68, 68, 0.25);
+      color: #fecaca;
+      border-color: rgba(248, 113, 113, 0.5);
     }
 
     .brand p {
@@ -89,10 +115,6 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
-    }
-
-    .search-box {
-      position: relative;
     }
 
     .search-box input {
@@ -393,7 +415,6 @@
       cursor: grabbing;
     }
 
-    /* ESTADOS DE DÍAS NATURALES (DÍA 5 NARANJA / DÍA 6+ ROJO) */
     .card.status-warn {
       background: var(--warn-bg);
       border-color: var(--warn-border);
@@ -716,8 +737,11 @@
   <header>
     <div class="header-top">
       <div class="brand">
-        <h1>🔧 PLANIFICACIÓN DEL TALLER</h1>
-        <p>Tablero Control vehiculos</p>
+        <h1>
+          🔧 PLANIFICACIÓN DEL TALLER
+          <span class="sync-badge offline" id="syncStatus">⏳ Conectando...</span>
+        </h1>
+        <p>Tablero Kanban compartido en tiempo real · Arrastra entre días o importa/exporta tu Excel</p>
       </div>
 
       <div class="toolbar">
@@ -879,14 +903,53 @@
 
   <div class="toast" id="toast"></div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
+    import {
+      getDatabase,
+      ref,
+      set,
+      onValue
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBP_VR2y-ayczqPsuQUyC7SbfFRRJPprDc",
+      authDomain: "planificador-taller-db.firebaseapp.com",
+      databaseURL: "https://planificador-taller-db-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "planificador-taller-db",
+      storageBucket: "planificador-taller-db.firebasestorage.app",
+      messagingSenderId: "163346544048",
+      appId: "1:163346544048:web:1363b4c54e14a66f679275",
+      measurementId: "G-28NH1D5L4J"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    try {
+      getAnalytics(app);
+    } catch (_) {
+      // Analytics opcional en entornos locales o bloqueadores
+    }
+
+    const db = getDatabase(app);
+    const vehiclesRef = ref(db, "planificador_taller/vehicles");
+    const connectedRef = ref(db, ".info/connected");
+
     const STORAGE_KEY = "planificador_taller_kanban_v1";
     const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"];
 
     let vehicles = [];
     let draggedId = null;
+    let isFirebaseReady = false;
 
-    // Utilidad: fecha de hoy en formato YYYY-MM-DD local
+    const syncBadgeEl = document.getElementById("syncStatus");
+
+    function setSyncBadge(state, text) {
+      syncBadgeEl.classList.remove("offline", "error");
+      if (state) syncBadgeEl.classList.add(state);
+      syncBadgeEl.textContent = text;
+    }
+
     function getTodayISO() {
       const now = new Date();
       const y = now.getFullYear();
@@ -895,7 +958,7 @@
       return `${y}-${m}-${d}`;
     }
 
-    // Cálculo exacto como Excel: MAX(0, TODAY() - Fecha_entrada + 1)
+    // Cálculo en días naturales (fecha de entrada = Día 1)
     function calcNaturalDays(entryDateStr) {
       if (!entryDateStr) return null;
       const parts = entryDateStr.split("-");
@@ -934,11 +997,15 @@
       toast._timer = setTimeout(() => toast.classList.remove("show"), 2800);
     }
 
-    function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(vehicles));
+    function saveLocalBackup() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(vehicles));
+      } catch (e) {
+        console.error("Error guardando caché local:", e);
+      }
     }
 
-    function loadState() {
+    function loadLocalBackup() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
@@ -946,9 +1013,20 @@
           return;
         }
       } catch (e) {
-        console.error("Error leyendo localStorage:", e);
+        console.error("Error leyendo caché local:", e);
       }
       vehicles = [];
+    }
+
+    async function persistVehicles() {
+      saveLocalBackup();
+      try {
+        await set(vehiclesRef, vehicles);
+      } catch (err) {
+        console.error("Error sincronizando con Firebase:", err);
+        setSyncBadge("error", "⚠️ Error al guardar en nube");
+        showToast("Aviso: fallo al sincronizar con Firebase");
+      }
     }
 
     function escapeHTML(str) {
@@ -963,7 +1041,6 @@
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
       const allCols = [...DAYS, "Sin asignar"];
 
-      // Limpiar columnas
       allCols.forEach(day => {
         const colEl = document.getElementById(`col-${day}`);
         if (colEl) colEl.innerHTML = "";
@@ -1040,7 +1117,6 @@
           </div>
         `;
 
-        // Eventos Drag & Drop de tarjeta
         card.addEventListener("dragstart", (e) => {
           draggedId = v.id;
           card.classList.add("dragging");
@@ -1060,7 +1136,6 @@
         }
       });
 
-      // Placeholders si alguna columna queda vacía
       DAYS.forEach(day => {
         const colEl = document.getElementById(`col-${day}`);
         if (colEl && colEl.children.length === 0) {
@@ -1073,7 +1148,6 @@
         unassignedEl.innerHTML = `<div class="empty-placeholder" style="grid-column: 1 / -1; padding: 12px;">No hay vehículos pendientes de asignar día.</div>`;
       }
 
-      // Actualizar contadores
       allCols.forEach(day => {
         const badge = document.getElementById(`count-${day}`);
         if (badge) badge.textContent = countsByDay[day] || 0;
@@ -1085,7 +1159,6 @@
       document.getElementById("statDanger").textContent = countDanger;
     }
 
-    // Configurar zonas Drop en columnas
     function setupDragAndDrop() {
       document.querySelectorAll(".column").forEach(col => {
         col.addEventListener("dragover", (e) => {
@@ -1100,7 +1173,7 @@
           }
         });
 
-        col.addEventListener("drop", (e) => {
+        col.addEventListener("drop", async (e) => {
           e.preventDefault();
           col.classList.remove("drag-over");
           const id = draggedId || e.dataTransfer.getData("text/plain");
@@ -1110,15 +1183,14 @@
           const idx = vehicles.findIndex(item => item.id === id);
           if (idx !== -1 && vehicles[idx].day !== targetDay) {
             vehicles[idx].day = targetDay;
-            saveState();
             renderBoard();
+            await persistVehicles();
             showToast(`Vehículo ${vehicles[idx].plate} movido a ${targetDay}`);
           }
         });
       });
     }
 
-    // Modal control
     const modal = document.getElementById("vehicleModal");
     const form = document.getElementById("vehicleForm");
 
@@ -1138,7 +1210,7 @@
       modal.classList.remove("open");
     }
 
-    form.addEventListener("submit", (e) => {
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = document.getElementById("vehicleId").value;
       const plate = document.getElementById("fPlate").value.trim().toUpperCase();
@@ -1153,6 +1225,8 @@
         const idx = vehicles.findIndex(v => v.id === id);
         if (idx !== -1) {
           vehicles[idx] = { ...vehicles[idx], plate, day, desc, tag, entryDate };
+          renderBoard();
+          await persistVehicles();
           showToast(`Vehículo ${plate} actualizado`);
         }
       } else {
@@ -1164,16 +1238,15 @@
           tag,
           entryDate
         });
+        renderBoard();
+        await persistVehicles();
         showToast(`Vehículo ${plate} añadido a ${day}`);
       }
 
-      saveState();
-      renderBoard();
       closeModal();
     });
 
-    // Delegación de eventos en botones de tarjetas y columnas
-    document.addEventListener("click", (e) => {
+    document.addEventListener("click", async (e) => {
       const addDayBtn = e.target.closest("[data-add-day]");
       if (addDayBtn) {
         openModal(null, addDayBtn.dataset.addDay);
@@ -1192,21 +1265,21 @@
         const v = vehicles.find(item => item.id === delBtn.dataset.delId);
         if (v && confirm(`¿Eliminar el vehículo ${v.plate} del tablero?`)) {
           vehicles = vehicles.filter(item => item.id !== v.id);
-          saveState();
           renderBoard();
+          await persistVehicles();
           showToast(`Vehículo ${v.plate} eliminado`);
         }
       }
     });
 
-    document.addEventListener("change", (e) => {
+    document.addEventListener("change", async (e) => {
       const moveSel = e.target.closest("[data-move-id]");
       if (moveSel) {
         const idx = vehicles.findIndex(v => v.id === moveSel.dataset.moveId);
         if (idx !== -1) {
           vehicles[idx].day = moveSel.value;
-          saveState();
           renderBoard();
+          await persistVehicles();
           showToast(`Vehículo ${vehicles[idx].plate} movido a ${moveSel.value}`);
         }
       }
@@ -1221,17 +1294,16 @@
 
     document.getElementById("searchInput").addEventListener("input", renderBoard);
 
-    document.getElementById("btnClearAll").addEventListener("click", () => {
+    document.getElementById("btnClearAll").addEventListener("click", async () => {
       if (vehicles.length === 0) return;
-      if (confirm("¿Seguro que quieres vaciar todas las tarjetas del tablero?")) {
+      if (confirm("¿Seguro que quieres vaciar todas las tarjetas del tablero para todo el equipo?")) {
         vehicles = [];
-        saveState();
         renderBoard();
+        await persistVehicles();
         showToast("Tablero vaciado");
       }
     });
 
-    // IMPORTAR EXCEL (.xlsx) COMPATIBLE CON Planificador_Taller.xlsx
     function parseExcelDate(val) {
       if (!val) return "";
       if (val instanceof Date && !isNaN(val)) {
@@ -1241,7 +1313,6 @@
         return `${y}-${m}-${d}`;
       }
       if (typeof val === "number") {
-        // Número serie fecha Excel
         const utcDays = Math.floor(val - 25569);
         const dateObj = new Date(utcDays * 86400 * 1000);
         if (!isNaN(dateObj)) {
@@ -1252,12 +1323,10 @@
         }
       }
       const str = String(val).trim();
-      // Formato DD/MM/YYYY o DD-MM-YYYY
       const matchDMY = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
       if (matchDMY) {
         return `${matchDMY[3]}-${matchDMY[2].padStart(2, "0")}-${matchDMY[1].padStart(2, "0")}`;
       }
-      // Formato YYYY-MM-DD
       const matchYMD = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
       if (matchYMD) {
         return `${matchYMD[1]}-${matchYMD[2].padStart(2, "0")}-${matchYMD[3].padStart(2, "0")}`;
@@ -1270,7 +1339,7 @@
       if (!file) return;
 
       const reader = new FileReader();
-      reader.onload = (evt) => {
+      reader.onload = async (evt) => {
         try {
           const data = new Uint8Array(evt.target.result);
           const workbook = XLSX.read(data, { type: "array", cellDates: true });
@@ -1278,7 +1347,6 @@
           const sheet = workbook.Sheets[sheetName];
           const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
 
-          // Localizar fila de encabezados ("Matrícula")
           let headerRowIdx = -1;
           for (let i = 0; i < rows.length; i++) {
             const firstCell = String(rows[i][0] || "").trim().toLowerCase();
@@ -1328,9 +1396,9 @@
             vehicles = imported;
           }
 
-          saveState();
           renderBoard();
-          showToast(`Importados ${imported.length} vehículos correctamente`);
+          await persistVehicles();
+          showToast(`Importados ${imported.length} vehículos y sincronizados`);
         } catch (err) {
           console.error(err);
           alert("Error al leer el archivo Excel. Comprueba que sea un .xlsx válido.");
@@ -1341,7 +1409,6 @@
       reader.readAsArrayBuffer(file);
     });
 
-    // EXPORTAR EXCEL (.xlsx) CON ESTRUCTURA COMPATIBLE CON Planificador_Taller.xlsx
     document.getElementById("btnExportExcel").addEventListener("click", () => {
       const wb = XLSX.utils.book_new();
 
@@ -1421,10 +1488,49 @@
       showToast("Excel exportado correctamente");
     });
 
-    // Inicialización
-    loadState();
+    // Estado de conexión con Realtime Database
+    onValue(connectedRef, (snap) => {
+      if (snap.val() === true) {
+        setSyncBadge("", "🟢 En vivo · Firebase");
+      } else {
+        setSyncBadge("offline", "🟡 Sin conexión (caché local)");
+      }
+    });
+
+    // Escucha en tiempo real de los vehículos del tablero
+    onValue(
+      vehiclesRef,
+      (snapshot) => {
+        const data = snapshot.val();
+        if (Array.isArray(data)) {
+          vehicles = data.filter(Boolean);
+        } else if (data && typeof data === "object") {
+          vehicles = Object.values(data).filter(Boolean);
+        } else {
+          // Si Firebase está vacío pero había respaldo local, lo subimos una sola vez
+          if (!isFirebaseReady && vehicles.length > 0) {
+            set(vehiclesRef, vehicles);
+          } else {
+            vehicles = [];
+          }
+        }
+        isFirebaseReady = true;
+        saveLocalBackup();
+        renderBoard();
+      },
+      (error) => {
+        console.error("Error escuchando Firebase:", error);
+        setSyncBadge("error", "🔴 Revisa reglas de Firebase");
+        renderBoard();
+      }
+    );
+
+    // Carga inicial rápida desde caché local mientras responde Firebase
+    loadLocalBackup();
     setupDragAndDrop();
     renderBoard();
   </script>
 </body>
 </html>
+  
+    
