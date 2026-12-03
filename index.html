@@ -197,7 +197,7 @@
       color: #ffffff;
     }
 
-    /* BARRA DE FILTROS RÁPIDOS Y LEYENDA */
+    /* BARRA DE FILTROS RÁPIDOS, SEMANA Y LEYENDA */
     .subbar {
       max-width: 1600px;
       width: 100%;
@@ -300,6 +300,39 @@
       display: inline-flex;
     }
 
+    .week-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 8px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .week-nav-btn {
+      background: #f1f5f9;
+      border: 1px solid var(--border-light);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .week-nav-btn:hover {
+      background: #e2e8f0;
+    }
+
+    .week-range-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--primary);
+      padding: 0 4px;
+    }
+
     .legend {
       display: flex;
       flex-wrap: wrap;
@@ -373,7 +406,7 @@
     .today-pill {
       background: #2563eb;
       color: #ffffff;
-      font-size: 0.66rem;
+      font-size: 0.65rem;
       font-weight: 800;
       letter-spacing: 0.05em;
       padding: 2px 7px;
@@ -388,7 +421,7 @@
     }
 
     .column-header {
-      padding: 12px 14px;
+      padding: 11px 14px;
       background: var(--surface);
       border-bottom: 2px solid var(--border);
       border-radius: var(--radius) var(--radius) 0 0;
@@ -403,6 +436,12 @@
 
     .column-title-wrap {
       display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .column-title-row {
+      display: flex;
       align-items: center;
       gap: 7px;
     }
@@ -413,6 +452,17 @@
       letter-spacing: 0.04em;
       color: var(--primary);
       text-transform: uppercase;
+    }
+
+    .column-date {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+    }
+
+    .column.is-today .column-date {
+      color: #1d4ed8;
     }
 
     .column-actions {
@@ -799,7 +849,7 @@
     }
 
     @media print {
-      header .toolbar, .icon-btn, .day-select-mini, .btn-add-col, .filter-reset-btn {
+      header .toolbar, .icon-btn, .day-select-mini, .btn-add-col, .filter-reset-btn, .week-nav {
         display: none !important;
       }
       body {
@@ -821,7 +871,7 @@
           🔧 PLANIFICACIÓN DEL TALLER
           <span class="sync-badge offline" id="syncStatus">⏳ Conectando...</span>
         </h1>
-        <p>Ordenado por urgencia · Pulsa las alertas para filtrar · Sincronizado en tiempo real</p>
+        <p>Fechas reales por día · Ordenado por urgencia · Sincronizado en tiempo real</p>
       </div>
 
       <div class="toolbar">
@@ -863,6 +913,13 @@
       <button type="button" class="filter-reset-btn" id="btnResetFilter">
         ✕ Quitar filtro
       </button>
+
+      <div class="week-nav" title="Cambiar semana de referencia en las cabeceras">
+        <button type="button" class="week-nav-btn" id="btnPrevWeek">◀ Ant.</button>
+        <span class="week-range-label" id="weekRangeLabel">Semana actual</span>
+        <button type="button" class="week-nav-btn" id="btnThisWeek">Hoy</button>
+        <button type="button" class="week-nav-btn" id="btnNextWeek">Sig. ▶</button>
+      </div>
     </div>
 
     <div class="legend">
@@ -878,7 +935,10 @@
       <div class="column" data-day="Lunes">
         <div class="column-header">
           <div class="column-title-wrap">
-            <span class="column-title">Lunes</span>
+            <div class="column-title-row">
+              <span class="column-title">Lunes</span>
+            </div>
+            <span class="column-date" id="date-Lunes">--/--/----</span>
           </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Lunes">0</span>
@@ -891,7 +951,10 @@
       <div class="column" data-day="Martes">
         <div class="column-header">
           <div class="column-title-wrap">
-            <span class="column-title">Martes</span>
+            <div class="column-title-row">
+              <span class="column-title">Martes</span>
+            </div>
+            <span class="column-date" id="date-Martes">--/--/----</span>
           </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Martes">0</span>
@@ -904,7 +967,10 @@
       <div class="column" data-day="Miércoles">
         <div class="column-header">
           <div class="column-title-wrap">
-            <span class="column-title">Miércoles</span>
+            <div class="column-title-row">
+              <span class="column-title">Miércoles</span>
+            </div>
+            <span class="column-date" id="date-Miércoles">--/--/----</span>
           </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Miércoles">0</span>
@@ -917,7 +983,10 @@
       <div class="column" data-day="Jueves">
         <div class="column-header">
           <div class="column-title-wrap">
-            <span class="column-title">Jueves</span>
+            <div class="column-title-row">
+              <span class="column-title">Jueves</span>
+            </div>
+            <span class="column-date" id="date-Jueves">--/--/----</span>
           </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Jueves">0</span>
@@ -930,7 +999,10 @@
       <div class="column" data-day="Viernes">
         <div class="column-header">
           <div class="column-title-wrap">
-            <span class="column-title">Viernes</span>
+            <div class="column-title-row">
+              <span class="column-title">Viernes</span>
+            </div>
+            <span class="column-date" id="date-Viernes">--/--/----</span>
           </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Viernes">0</span>
@@ -1041,6 +1113,7 @@
     let draggedId = null;
     let isFirebaseReady = false;
     let activeAlertFilter = "all"; // "all" | "ok" | "warn" | "danger"
+    let weekOffset = 0; // 0 = semana actual, -1 = anterior, +1 = siguiente
 
     const syncBadgeEl = document.getElementById("syncStatus");
 
@@ -1058,27 +1131,74 @@
       return `${y}-${m}-${d}`;
     }
 
-    // Resaltar columna correspondiente al día actual de la semana (Lunes-Viernes)
-    function highlightTodayColumn() {
-      const jsDay = new Date().getDay(); // 0=Dom, 1=Lun, 2=Mar, 3=Mié, 4=Jue, 5=Vie, 6=Sáb
-      const mapDay = { 1: "Lunes", 2: "Martes", 3: "Miércoles", 4: "Jueves", 5: "Viernes" };
-      const todayName = mapDay[jsDay] || null;
+    function formatDMY(dateObj) {
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const y = dateObj.getFullYear();
+      return `${d}-${m}-${y}`;
+    }
 
-      document.querySelectorAll(".board .column").forEach(col => {
-        const day = col.dataset.day;
-        const wrap = col.querySelector(".column-title-wrap");
-        const existingBadge = wrap ? wrap.querySelector(".today-pill") : null;
+    function isSameCalendarDay(a, b) {
+      return (
+        a.getFullYear() === b.getFullYear() &&
+        a.getMonth() === b.getMonth() &&
+        a.getDate() === b.getDate()
+      );
+    }
 
-        if (todayName && day === todayName) {
-          col.classList.add("is-today");
-          if (wrap && !existingBadge) {
+    // Calcula el lunes de la semana seleccionada (semana laboral Lun-Vie)
+    function getMondayOfWeek(offsetWeeks = 0) {
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const jsDay = today.getDay(); // 0=Dom, 1=Lun .. 6=Sáb
+      // Si es domingo (0), avanzamos al lunes siguiente (+1) o retrocedemos a la semana laboral:
+      // En calendario laboral estándar: Lun=0, Mar=1, Mié=2, Jue=3, Vie=4, Sáb=5, Dom=6
+      const diffFromMonday = jsDay === 0 ? 6 : jsDay - 1;
+      const monday = new Date(today);
+      monday.setDate(today.getDate() - diffFromMonday + offsetWeeks * 7);
+      return monday;
+    }
+
+    function updateCalendarHeaders() {
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const monday = getMondayOfWeek(weekOffset);
+      const friday = new Date(monday);
+      friday.setDate(monday.getDate() + 4);
+
+      const rangeEl = document.getElementById("weekRangeLabel");
+      if (rangeEl) {
+        if (weekOffset === 0) {
+          rangeEl.textContent = `Semana actual (${formatDMY(monday)} – ${formatDMY(friday)})`;
+        } else {
+          rangeEl.textContent = `${formatDMY(monday)} – ${formatDMY(friday)}`;
+        }
+      }
+
+      DAYS.forEach((dayName, idx) => {
+        const colDate = new Date(monday);
+        colDate.setDate(monday.getDate() + idx);
+        const formattedDate = formatDMY(colDate);
+
+        const dateEl = document.getElementById(`date-${dayName}`);
+        if (dateEl) {
+          dateEl.textContent = formattedDate;
+        }
+
+        const colEl = document.querySelector(`.board .column[data-day="${dayName}"]`);
+        const titleRow = colEl ? colEl.querySelector(".column-title-row") : null;
+        const existingBadge = titleRow ? titleRow.querySelector(".today-pill") : null;
+
+        if (isSameCalendarDay(colDate, today)) {
+          if (colEl) colEl.classList.add("is-today");
+          if (titleRow && !existingBadge) {
             const pill = document.createElement("span");
             pill.className = "today-pill";
             pill.textContent = "HOY";
-            wrap.appendChild(pill);
+            titleRow.appendChild(pill);
           }
         } else {
-          col.classList.remove("is-today");
+          if (colEl) colEl.classList.remove("is-today");
           if (existingBadge) existingBadge.remove();
         }
       });
@@ -1104,7 +1224,6 @@
       return "ok";
     }
 
-    // Ordenación por urgencia: más días de estancia primero (Día 6+ arriba, luego Día 5, luego 4..1, sin fecha al final)
     function compareUrgency(a, b) {
       const da = calcNaturalDays(a.entryDate);
       const dbDays = calcNaturalDays(b.entryDate);
@@ -1193,7 +1312,7 @@
     }
 
     function renderBoard() {
-      highlightTodayColumn();
+      updateCalendarHeaders();
       syncFilterPillsUI();
 
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
@@ -1204,7 +1323,6 @@
         if (colEl) colEl.innerHTML = "";
       });
 
-      // Conteos globales sobre el conjunto total (o búsqueda) para las píldoras
       let countTotal = 0;
       let countOk = 0;
       let countWarn = 0;
@@ -1420,6 +1538,22 @@
       closeModal();
     });
 
+    // Navegación de semana en cabeceras
+    document.getElementById("btnPrevWeek").addEventListener("click", () => {
+      weekOffset -= 1;
+      renderBoard();
+    });
+
+    document.getElementById("btnNextWeek").addEventListener("click", () => {
+      weekOffset += 1;
+      renderBoard();
+    });
+
+    document.getElementById("btnThisWeek").addEventListener("click", () => {
+      weekOffset = 0;
+      renderBoard();
+    });
+
     // Filtros clicables en píldoras
     document.querySelectorAll(".stat-pill[data-filter]").forEach(pill => {
       pill.addEventListener("click", () => {
@@ -1600,6 +1734,7 @@
     document.getElementById("btnExportExcel").addEventListener("click", () => {
       const wb = XLSX.utils.book_new();
       const sortedForExport = [...vehicles].sort(compareUrgency);
+      const monday = getMondayOfWeek(weekOffset);
 
       const byDay = {
         Lunes: [],
@@ -1625,11 +1760,17 @@
 
       const maxCards = Math.max(1, ...DAYS.map(d => byDay[d].length));
 
+      const dayHeadersWithDates = DAYS.map((dayName, idx) => {
+        const dObj = new Date(monday);
+        dObj.setDate(monday.getDate() + idx);
+        return `${dayName.toUpperCase()} ${formatDMY(dObj)}`;
+      });
+
       const aoa = [
         ["PLANIFICACIÓN DEL TALLER", "", "", "", "", ""],
         ["Tablero sencillo: añade cada vehículo en la tabla inferior y selecciona el día para colocarlo.", "", "", "", "", ""],
         ["", "", "", "", "", ""],
-        ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", ""]
+        [...dayHeadersWithDates, ""]
       ];
 
       for (let i = 0; i < maxCards; i++) {
@@ -1679,7 +1820,7 @@
 
     onValue(connectedRef, (snap) => {
       if (snap.val() === true) {
-        setSyncBadge("", "🟢 En vivo");
+        setSyncBadge("", "🟢");
       } else {
         setSyncBadge("offline", "🟡 Sin conexión (caché local)");
       }
@@ -1706,7 +1847,7 @@
       },
       (error) => {
         console.error("Error escuchando Firebase:", error);
-        setSyncBadge("error", "🔴 Revisa reglas");
+        setSyncBadge("error", "🔴 Revisa reglas de Firebase");
         renderBoard();
       }
     );
@@ -1716,4 +1857,4 @@
     renderBoard();
   </script>
 </body>
-</html>  
+</html>
