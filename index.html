@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Planificación del Taller</title>
+  <title>Planificación del Taller · Tablero Kanban en Vivo</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -28,6 +28,8 @@
       --danger-border: #f87171;
       --danger-badge: #dc2626;
       --danger-text: #991b1b;
+      --today-bg: #eff6ff;
+      --today-border: #3b82f6;
       --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
       --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
       --radius: 10px;
@@ -124,7 +126,7 @@
       padding: 8px 12px;
       border-radius: 8px;
       font-size: 0.85rem;
-      width: 210px;
+      width: 215px;
       outline: none;
       transition: all 0.2s;
     }
@@ -195,7 +197,7 @@
       color: #ffffff;
     }
 
-    /* BARRA DE RESUMEN Y LEYENDA */
+    /* BARRA DE FILTROS RÁPIDOS Y LEYENDA */
     .subbar {
       max-width: 1600px;
       width: 100%;
@@ -211,26 +213,43 @@
     .stats {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      align-items: center;
+      gap: 8px;
     }
 
     .stat-pill {
       background: var(--surface);
       border: 1px solid var(--border-light);
-      padding: 6px 12px;
+      padding: 6px 13px;
       border-radius: 999px;
       font-size: 0.8rem;
       font-weight: 600;
       color: var(--text-muted);
       box-shadow: var(--shadow-sm);
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+
+    .stat-pill:hover {
+      transform: translateY(-1px);
+      border-color: #94a3b8;
     }
 
     .stat-pill strong {
       color: var(--text);
       font-size: 0.88rem;
+    }
+
+    .stat-pill.active {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+      background: #eff6ff;
+      color: var(--primary);
+      border-color: var(--primary);
     }
 
     .stat-pill.warn {
@@ -243,6 +262,11 @@
       color: var(--warn-badge);
     }
 
+    .stat-pill.warn.active {
+      outline-color: var(--warn-badge);
+      background: #ffedd5;
+    }
+
     .stat-pill.danger {
       background: var(--danger-bg);
       border-color: var(--danger-border);
@@ -251,6 +275,29 @@
 
     .stat-pill.danger strong {
       color: var(--danger-badge);
+    }
+
+    .stat-pill.danger.active {
+      outline-color: var(--danger-badge);
+      background: #fee2e2;
+    }
+
+    .filter-reset-btn {
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .filter-reset-btn.visible {
+      display: inline-flex;
     }
 
     .legend {
@@ -307,14 +354,37 @@
       display: flex;
       flex-direction: column;
       min-height: 460px;
-      max-height: calc(100vh - 230px);
-      transition: background 0.15s, border-color 0.15s;
+      max-height: calc(100vh - 235px);
+      transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+
+    /* COLUMNA DEL DÍA ACTUAL */
+    .column.is-today {
+      background: #dbeafe;
+      border-color: var(--today-border);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+    }
+
+    .column.is-today .column-header {
+      background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+      border-bottom-color: var(--today-border);
+    }
+
+    .today-pill {
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 0.66rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      text-transform: uppercase;
     }
 
     .column.drag-over {
-      background: #dbeafe;
-      border-color: #2563eb;
-      box-shadow: inset 0 0 0 2px #3b82f6;
+      background: #bfdbfe;
+      border-color: #1d4ed8;
+      box-shadow: inset 0 0 0 2px #2563eb;
     }
 
     .column-header {
@@ -328,6 +398,13 @@
       position: sticky;
       top: 0;
       z-index: 5;
+      gap: 8px;
+    }
+
+    .column-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
     }
 
     .column-title {
@@ -390,6 +467,7 @@
       text-align: center;
       color: #64748b;
       font-size: 0.8rem;
+      background: rgba(255, 255, 255, 0.45);
     }
 
     /* TARJETAS */
@@ -554,6 +632,8 @@
       align-items: center;
       justify-content: space-between;
       margin-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
     .unassigned-header h2 {
@@ -719,7 +799,7 @@
     }
 
     @media print {
-      header .toolbar, .icon-btn, .day-select-mini, .btn-add-col {
+      header .toolbar, .icon-btn, .day-select-mini, .btn-add-col, .filter-reset-btn {
         display: none !important;
       }
       body {
@@ -741,7 +821,7 @@
           🔧 PLANIFICACIÓN DEL TALLER
           <span class="sync-badge offline" id="syncStatus">⏳ Conectando...</span>
         </h1>
-        <p>Tablero</p>
+        <p>Ordenado por urgencia · Pulsa las alertas para filtrar · Sincronizado en tiempo real</p>
       </div>
 
       <div class="toolbar">
@@ -768,10 +848,21 @@
 
   <div class="subbar">
     <div class="stats" id="statsBar">
-      <div class="stat-pill">Total vehículos: <strong id="statTotal">0</strong></div>
-      <div class="stat-pill">En plazo (1-4 días): <strong id="statOk">0</strong></div>
-      <div class="stat-pill warn">Aviso Día 5: <strong id="statWarn">0</strong></div>
-      <div class="stat-pill danger">Crítico Día 6+: <strong id="statDanger">0</strong></div>
+      <button type="button" class="stat-pill active" data-filter="all" id="pillAll">
+        Todos: <strong id="statTotal">0</strong>
+      </button>
+      <button type="button" class="stat-pill" data-filter="ok" id="pillOk">
+        En plazo (1-4 días): <strong id="statOk">0</strong>
+      </button>
+      <button type="button" class="stat-pill warn" data-filter="warn" id="pillWarn">
+        Aviso Día 5: <strong id="statWarn">0</strong>
+      </button>
+      <button type="button" class="stat-pill danger" data-filter="danger" id="pillDanger">
+        Crítico Día 6+: <strong id="statDanger">0</strong>
+      </button>
+      <button type="button" class="filter-reset-btn" id="btnResetFilter">
+        ✕ Quitar filtro
+      </button>
     </div>
 
     <div class="legend">
@@ -786,7 +877,9 @@
     <section class="board" id="kanbanBoard">
       <div class="column" data-day="Lunes">
         <div class="column-header">
-          <span class="column-title">Lunes</span>
+          <div class="column-title-wrap">
+            <span class="column-title">Lunes</span>
+          </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Lunes">0</span>
             <button class="btn-add-col" data-add-day="Lunes" title="Añadir al Lunes">+</button>
@@ -797,7 +890,9 @@
 
       <div class="column" data-day="Martes">
         <div class="column-header">
-          <span class="column-title">Martes</span>
+          <div class="column-title-wrap">
+            <span class="column-title">Martes</span>
+          </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Martes">0</span>
             <button class="btn-add-col" data-add-day="Martes" title="Añadir al Martes">+</button>
@@ -808,7 +903,9 @@
 
       <div class="column" data-day="Miércoles">
         <div class="column-header">
-          <span class="column-title">Miércoles</span>
+          <div class="column-title-wrap">
+            <span class="column-title">Miércoles</span>
+          </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Miércoles">0</span>
             <button class="btn-add-col" data-add-day="Miércoles" title="Añadir al Miércoles">+</button>
@@ -819,7 +916,9 @@
 
       <div class="column" data-day="Jueves">
         <div class="column-header">
-          <span class="column-title">Jueves</span>
+          <div class="column-title-wrap">
+            <span class="column-title">Jueves</span>
+          </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Jueves">0</span>
             <button class="btn-add-col" data-add-day="Jueves" title="Añadir al Jueves">+</button>
@@ -830,7 +929,9 @@
 
       <div class="column" data-day="Viernes">
         <div class="column-header">
-          <span class="column-title">Viernes</span>
+          <div class="column-title-wrap">
+            <span class="column-title">Viernes</span>
+          </div>
           <div class="column-actions">
             <span class="count-badge" id="count-Viernes">0</span>
             <button class="btn-add-col" data-add-day="Viernes" title="Añadir al Viernes">+</button>
@@ -843,7 +944,7 @@
     <section class="unassigned-section column" data-day="Sin asignar" style="min-height:auto; max-height:none; background:#ffffff;">
       <div class="unassigned-header">
         <h2>📋 Pendientes de asignar día (<span id="count-Sin asignar">0</span>)</h2>
-        <span style="font-size:0.78rem; color:#64748b;">Puedes arrastrar tarjetas aquí o hacia cualquier día de la semana</span>
+        <span style="font-size:0.78rem; color:#64748b;">Ordenados automáticamente por días de estancia · Arrastra entre columnas</span>
       </div>
       <div class="unassigned-grid" id="col-Sin asignar"></div>
     </section>
@@ -927,9 +1028,7 @@
     const app = initializeApp(firebaseConfig);
     try {
       getAnalytics(app);
-    } catch (_) {
-      // Analytics opcional en entornos locales o bloqueadores
-    }
+    } catch (_) {}
 
     const db = getDatabase(app);
     const vehiclesRef = ref(db, "planificador_taller/vehicles");
@@ -941,6 +1040,7 @@
     let vehicles = [];
     let draggedId = null;
     let isFirebaseReady = false;
+    let activeAlertFilter = "all"; // "all" | "ok" | "warn" | "danger"
 
     const syncBadgeEl = document.getElementById("syncStatus");
 
@@ -958,6 +1058,32 @@
       return `${y}-${m}-${d}`;
     }
 
+    // Resaltar columna correspondiente al día actual de la semana (Lunes-Viernes)
+    function highlightTodayColumn() {
+      const jsDay = new Date().getDay(); // 0=Dom, 1=Lun, 2=Mar, 3=Mié, 4=Jue, 5=Vie, 6=Sáb
+      const mapDay = { 1: "Lunes", 2: "Martes", 3: "Miércoles", 4: "Jueves", 5: "Viernes" };
+      const todayName = mapDay[jsDay] || null;
+
+      document.querySelectorAll(".board .column").forEach(col => {
+        const day = col.dataset.day;
+        const wrap = col.querySelector(".column-title-wrap");
+        const existingBadge = wrap ? wrap.querySelector(".today-pill") : null;
+
+        if (todayName && day === todayName) {
+          col.classList.add("is-today");
+          if (wrap && !existingBadge) {
+            const pill = document.createElement("span");
+            pill.className = "today-pill";
+            pill.textContent = "HOY";
+            wrap.appendChild(pill);
+          }
+        } else {
+          col.classList.remove("is-today");
+          if (existingBadge) existingBadge.remove();
+        }
+      });
+    }
+
     // Cálculo en días naturales (fecha de entrada = Día 1)
     function calcNaturalDays(entryDateStr) {
       if (!entryDateStr) return null;
@@ -969,6 +1095,27 @@
       const diffMs = today - entry;
       const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
       return Math.max(0, diffDays);
+    }
+
+    function getStatusCategory(days) {
+      if (days === null || days === undefined) return "ok";
+      if (days >= 6) return "danger";
+      if (days === 5) return "warn";
+      return "ok";
+    }
+
+    // Ordenación por urgencia: más días de estancia primero (Día 6+ arriba, luego Día 5, luego 4..1, sin fecha al final)
+    function compareUrgency(a, b) {
+      const da = calcNaturalDays(a.entryDate);
+      const dbDays = calcNaturalDays(b.entryDate);
+
+      if (da === null && dbDays === null) {
+        return String(a.plate || "").localeCompare(String(b.plate || ""));
+      }
+      if (da === null) return 1;
+      if (dbDays === null) return -1;
+      if (dbDays !== da) return dbDays - da;
+      return String(a.plate || "").localeCompare(String(b.plate || ""));
     }
 
     function formatDisplayDate(isoStr) {
@@ -1037,7 +1184,18 @@
         .replace(/"/g, "&quot;");
     }
 
+    function syncFilterPillsUI() {
+      document.querySelectorAll(".stat-pill[data-filter]").forEach(pill => {
+        pill.classList.toggle("active", pill.dataset.filter === activeAlertFilter);
+      });
+      const resetBtn = document.getElementById("btnResetFilter");
+      resetBtn.classList.toggle("visible", activeAlertFilter !== "all");
+    }
+
     function renderBoard() {
+      highlightTodayColumn();
+      syncFilterPillsUI();
+
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
       const allCols = [...DAYS, "Sin asignar"];
 
@@ -1046,12 +1204,13 @@
         if (colEl) colEl.innerHTML = "";
       });
 
+      // Conteos globales sobre el conjunto total (o búsqueda) para las píldoras
       let countTotal = 0;
       let countOk = 0;
       let countWarn = 0;
       let countDanger = 0;
 
-      const filtered = vehicles.filter(v => {
+      const searchMatches = vehicles.filter(v => {
         if (!query) return true;
         return (
           (v.plate && v.plate.toLowerCase().includes(query)) ||
@@ -1059,6 +1218,23 @@
           (v.tag && v.tag.toLowerCase().includes(query))
         );
       });
+
+      searchMatches.forEach(v => {
+        const days = calcNaturalDays(v.entryDate);
+        const cat = getStatusCategory(days);
+        countTotal++;
+        if (cat === "danger") countDanger++;
+        else if (cat === "warn") countWarn++;
+        else countOk++;
+      });
+
+      const filtered = searchMatches
+        .filter(v => {
+          if (activeAlertFilter === "all") return true;
+          const cat = getStatusCategory(calcNaturalDays(v.entryDate));
+          return cat === activeAlertFilter;
+        })
+        .sort(compareUrgency);
 
       const countsByDay = {
         "Lunes": 0,
@@ -1072,25 +1248,16 @@
       filtered.forEach(v => {
         const day = normalizeDay(v.day);
         countsByDay[day] = (countsByDay[day] || 0) + 1;
-        countTotal++;
 
         const days = calcNaturalDays(v.entryDate);
+        const cat = getStatusCategory(days);
         let statusClass = "";
         let daysLabel = "Días: —";
 
         if (days !== null) {
           daysLabel = days === 1 ? "Día 1" : `Día ${days}`;
-          if (days >= 6) {
-            statusClass = "status-danger";
-            countDanger++;
-          } else if (days === 5) {
-            statusClass = "status-warn";
-            countWarn++;
-          } else {
-            countOk++;
-          }
-        } else {
-          countOk++;
+          if (cat === "danger") statusClass = "status-danger";
+          else if (cat === "warn") statusClass = "status-warn";
         }
 
         const card = document.createElement("article");
@@ -1136,16 +1303,23 @@
         }
       });
 
+      const emptyMsg = activeAlertFilter === "all"
+        ? `Arrastra aquí o pulsa <strong>+</strong>`
+        : `Sin coincidencias para este filtro`;
+
       DAYS.forEach(day => {
         const colEl = document.getElementById(`col-${day}`);
         if (colEl && colEl.children.length === 0) {
-          colEl.innerHTML = `<div class="empty-placeholder">Arrastra aquí o pulsa <strong>+</strong></div>`;
+          colEl.innerHTML = `<div class="empty-placeholder">${emptyMsg}</div>`;
         }
       });
 
       const unassignedEl = document.getElementById("col-Sin asignar");
       if (unassignedEl && unassignedEl.children.length === 0) {
-        unassignedEl.innerHTML = `<div class="empty-placeholder" style="grid-column: 1 / -1; padding: 12px;">No hay vehículos pendientes de asignar día.</div>`;
+        const msg = activeAlertFilter === "all"
+          ? "No hay vehículos pendientes de asignar día."
+          : "No hay vehículos pendientes con este filtro.";
+        unassignedEl.innerHTML = `<div class="empty-placeholder" style="grid-column: 1 / -1; padding: 12px;">${msg}</div>`;
       }
 
       allCols.forEach(day => {
@@ -1244,6 +1418,20 @@
       }
 
       closeModal();
+    });
+
+    // Filtros clicables en píldoras
+    document.querySelectorAll(".stat-pill[data-filter]").forEach(pill => {
+      pill.addEventListener("click", () => {
+        const target = pill.dataset.filter;
+        activeAlertFilter = (activeAlertFilter === target && target !== "all") ? "all" : target;
+        renderBoard();
+      });
+    });
+
+    document.getElementById("btnResetFilter").addEventListener("click", () => {
+      activeAlertFilter = "all";
+      renderBoard();
     });
 
     document.addEventListener("click", async (e) => {
@@ -1411,6 +1599,7 @@
 
     document.getElementById("btnExportExcel").addEventListener("click", () => {
       const wb = XLSX.utils.book_new();
+      const sortedForExport = [...vehicles].sort(compareUrgency);
 
       const byDay = {
         Lunes: [],
@@ -1420,7 +1609,7 @@
         Viernes: []
       };
 
-      vehicles.forEach(v => {
+      sortedForExport.forEach(v => {
         const d = normalizeDay(v.day);
         if (byDay[d]) {
           const days = calcNaturalDays(v.entryDate);
@@ -1459,7 +1648,7 @@
       aoa.push(["El contador usa días naturales y cuenta la fecha de entrada como día 1. Día 5 naranja · Día 6 o más rojo.", "", "", "", "", ""]);
       aoa.push(["Matrícula", "Reparación / descripción", "Día", "Etiqueta / aviso", "Fecha de entrada", "Tarjeta"]);
 
-      vehicles.forEach(v => {
+      sortedForExport.forEach(v => {
         const days = calcNaturalDays(v.entryDate);
         const cardFormulaText = `MATRÍCULA: ${v.plate}\n${v.desc || ""}\nDÍAS: ${days === null ? "—" : days}\nETIQUETA: ${v.tag || ""}`;
         const dayVal = DAYS.includes(v.day) ? v.day : "";
@@ -1488,16 +1677,14 @@
       showToast("Excel exportado correctamente");
     });
 
-    // Estado de conexión con Realtime Database
     onValue(connectedRef, (snap) => {
       if (snap.val() === true) {
-        setSyncBadge("", "🟢 En vivo · Firebase");
+        setSyncBadge("", "🟢 En vivo");
       } else {
         setSyncBadge("offline", "🟡 Sin conexión (caché local)");
       }
     });
 
-    // Escucha en tiempo real de los vehículos del tablero
     onValue(
       vehiclesRef,
       (snapshot) => {
@@ -1507,7 +1694,6 @@
         } else if (data && typeof data === "object") {
           vehicles = Object.values(data).filter(Boolean);
         } else {
-          // Si Firebase está vacío pero había respaldo local, lo subimos una sola vez
           if (!isFirebaseReady && vehicles.length > 0) {
             set(vehiclesRef, vehicles);
           } else {
@@ -1520,17 +1706,14 @@
       },
       (error) => {
         console.error("Error escuchando Firebase:", error);
-        setSyncBadge("error", "🔴 Revisa reglas de Firebase");
+        setSyncBadge("error", "🔴 Revisa reglas");
         renderBoard();
       }
     );
 
-    // Carga inicial rápida desde caché local mientras responde Firebase
     loadLocalBackup();
     setupDragAndDrop();
     renderBoard();
   </script>
 </body>
-</html>
-  
-    
+</html>  
