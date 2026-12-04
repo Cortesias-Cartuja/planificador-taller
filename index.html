@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Planificación del Taller</title>
+  <title>Planificación del Taller · Tablero Kanban en Vivo</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -869,9 +869,9 @@
       <div class="brand">
         <h1>
           🔧 PLANIFICACIÓN DEL TALLER
-          <span class="sync-badge offline" id="syncStatus">⏳ Conectando...</span>
+          <span class="sync-badge offline" id="syncStatus">🟡 Caché local</span>
         </h1>
-        <p>Cartuja Motor</p>
+        <p>Avance automático al día actual</p>
       </div>
 
       <div class="toolbar">
@@ -1077,14 +1077,13 @@
   <div class="toast" id="toast"></div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getDatabase,
       ref,
       set,
       onValue
-    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBP_VR2y-ayczqPsuQUyC7SbfFRRJPprDc",
@@ -1096,15 +1095,6 @@
       appId: "1:163346544048:web:1363b4c54e14a66f679275",
       measurementId: "G-28NH1D5L4J"
     };
-
-    const app = initializeApp(firebaseConfig);
-    try {
-      getAnalytics(app);
-    } catch (_) {}
-
-    const db = getDatabase(app);
-    const vehiclesRef = ref(db, "planificador_taller/vehicles");
-    const connectedRef = ref(db, ".info/connected");
 
     const STORAGE_KEY = "planificador_taller_kanban_v1";
     const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"];
@@ -1119,7 +1109,7 @@
     let vehicles = [];
     let draggedId = null;
     let isFirebaseReady = false;
-    let activeAlertFilter = "all"; // "all" | "ok" | "warn" | "danger"
+    let activeAlertFilter = "all";
     let weekOffset = 0;
 
     const syncBadgeEl = document.getElementById("syncStatus");
@@ -1138,9 +1128,8 @@
       return `${y}-${m}-${d}`;
     }
 
-    // Devuelve el nombre del día laboral actual ("Lunes".."Viernes") o null si es fin de semana
     function getCurrentWorkdayName() {
-      const jsDay = new Date().getDay(); // 0=Dom, 1=Lun .. 5=Vie, 6=Sáb
+      const jsDay = new Date().getDay();
       const mapDay = {
         1: "Lunes",
         2: "Martes",
@@ -1176,7 +1165,111 @@
       return monday;
     }
 
-    // Avanza automáticamente al día laboral actual las tarjetas que estén en un día anterior de la semana
+    function normalizeDay(rawDay) {
+      if (!rawDay) return "Sin asignar";
+      const clean = String(rawDay).trim().toLowerCase();
+      if (clean.startsWith("lun")) return "Lunes";
+      if (clean.startsWith("mar")) return "Martes";
+      if (clean.startsWith("mié") || clean.startsWith("mie")) return "Miércoles";
+      if (clean.startsWith("jue")) return "Jueves";
+      if (clean.startsWith("vie")) return "Viernes";
+      return "Sin asignar";
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.remove("show"), 2800);
+    }
+
+    function saveLocalBackup() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(vehicles));
+      } catch (e) {
+        console.error("Error guardando caché local:", e);
+      }
+    }
+
+    function loadLocalBackup() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          vehicles = JSON.parse(raw);
+          return;
+        }
+      } catch (e) {
+        console.error("Error leyendo caché local:", e);
+      }
+      vehicles = [];
+    }
+
+    let db = null;
+    let vehiclesRef = null;
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      db = getDatabase(app);
+      vehiclesRef = ref(db, "planificador_taller/vehicles");
+      const connectedRef = ref(db, ".info/connected");
+
+      onValue(connectedRef, (snap) => {
+        if (snap.val() === true) {
+          setSyncBadge("", "🟢");
+        } else {
+          setSyncBadge("offline", "🟡 Sin conexión (caché local)");
+        }
+      });
+
+      onValue(
+        vehiclesRef,
+        (snapshot) => {
+          const data = snapshot.val();
+          if (Array.isArray(data)) {
+            vehicles = data.filter(Boolean);
+          } else if (data && typeof data === "object") {
+            vehicles = Object.values(data).filter(Boolean);
+          } else {
+            if (!isFirebaseReady && vehicles.length > 0) {
+              set(vehiclesRef, vehicles).catch(err => console.error(err));
+            } else {
+              vehicles = [];
+            }
+          }
+
+          const autoMoved = advanceVehiclesToCurrentDay();
+          isFirebaseReady = true;
+          saveLocalBackup();
+          renderBoard();
+
+          if (autoMoved) {
+            set(vehiclesRef, vehicles).catch(err => console.error("Error guardando avance automático:", err));
+          }
+        },
+        (error) => {
+          console.error("Error escuchando Firebase:", error);
+          setSyncBadge("error", "🔴 Revisa reglas de Firebase");
+          renderBoard();
+        }
+      );
+    } catch (initErr) {
+      console.error("Error iniciando Firebase:", initErr);
+      setSyncBadge("offline", "🟡 Caché local");
+    }
+
+    async function persistVehicles() {
+      saveLocalBackup();
+      if (!vehiclesRef) return;
+      try {
+        await set(vehiclesRef, vehicles);
+      } catch (err) {
+        console.error("Error sincronizando con Firebase:", err);
+        setSyncBadge("error", "⚠️ Error al guardar en nube");
+        showToast("Guardado en local; revisa permisos de Firebase");
+      }
+    }
+
     function advanceVehiclesToCurrentDay() {
       const currentWorkday = getCurrentWorkdayName();
       if (!currentWorkday) return false;
@@ -1212,12 +1305,614 @@
 
       const rangeEl = document.getElementById("weekRangeLabel");
       if (rangeEl) {
-        if (weekOffset === 0) {
-          rangeEl.textContent = `Semana actual (${formatDMY(monday)} – ${formatDMY(friday)})`;
-        } else {
-          rangeEl.textContent = `${formatDMY(monday)} – ${formatDMY(friday)}`;
-        }
+        rangeEl.textContent = weekOffset === 0
+          ? `Semana actual (${formatDMY(monday)} – ${formatDMY(friday)})`
+          : `${formatDMY(monday)} – ${formatDMY(friday)}`;
       }
 
       DAYS.forEach((dayName, idx) => {
-        const colDate = new Date
+        const colDate = new Date(monday);
+        colDate.setDate(monday.getDate() + idx);
+        const formattedDate = formatDMY(colDate);
+
+        const dateEl = document.getElementById(`date-${dayName}`);
+        if (dateEl) dateEl.textContent = formattedDate;
+
+        const colEl = document.querySelector(`.board .column[data-day="${dayName}"]`);
+        const titleRow = colEl ? colEl.querySelector(".column-title-row") : null;
+        const existingBadge = titleRow ? titleRow.querySelector(".today-pill") : null;
+
+        if (isSameCalendarDay(colDate, today)) {
+          if (colEl) colEl.classList.add("is-today");
+          if (titleRow && !existingBadge) {
+            const pill = document.createElement("span");
+            pill.className = "today-pill";
+            pill.textContent = "HOY";
+            titleRow.appendChild(pill);
+          }
+        } else {
+          if (colEl) colEl.classList.remove("is-today");
+          if (existingBadge) existingBadge.remove();
+        }
+      });
+    }
+
+    function calcNaturalDays(entryDateStr) {
+      if (!entryDateStr) return null;
+      const parts = entryDateStr.split("-");
+      if (parts.length !== 3) return null;
+      const entry = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffMs = today - entry;
+      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
+      return Math.max(0, diffDays);
+    }
+
+    function getStatusCategory(days) {
+      if (days === null || days === undefined) return "ok";
+      if (days >= 6) return "danger";
+      if (days === 5) return "warn";
+      return "ok";
+    }
+
+    function compareUrgency(a, b) {
+      const da = calcNaturalDays(a.entryDate);
+      const dbDays = calcNaturalDays(b.entryDate);
+
+      if (da === null && dbDays === null) {
+        return String(a.plate || "").localeCompare(String(b.plate || ""));
+      }
+      if (da === null) return 1;
+      if (dbDays === null) return -1;
+      if (dbDays !== da) return dbDays - da;
+      return String(a.plate || "").localeCompare(String(b.plate || ""));
+    }
+
+    function formatDisplayDate(isoStr) {
+      if (!isoStr) return "Sin fecha";
+      const [y, m, d] = isoStr.split("-");
+      if (!y || !m || !d) return isoStr;
+      return `${d}/${m}/${y}`;
+    }
+
+    function escapeHTML(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function syncFilterPillsUI() {
+      document.querySelectorAll(".stat-pill[data-filter]").forEach(pill => {
+        pill.classList.toggle("active", pill.dataset.filter === activeAlertFilter);
+      });
+      const resetBtn = document.getElementById("btnResetFilter");
+      resetBtn.classList.toggle("visible", activeAlertFilter !== "all");
+    }
+
+    function renderBoard() {
+      updateCalendarHeaders();
+      syncFilterPillsUI();
+
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const allCols = [...DAYS, "Sin asignar"];
+
+      allCols.forEach(day => {
+        const colEl = document.getElementById(`col-${day}`);
+        if (colEl) colEl.innerHTML = "";
+      });
+
+      let countTotal = 0;
+      let countOk = 0;
+      let countWarn = 0;
+      let countDanger = 0;
+
+      const searchMatches = vehicles.filter(v => {
+        if (!query) return true;
+        return (
+          (v.plate && v.plate.toLowerCase().includes(query)) ||
+          (v.desc && v.desc.toLowerCase().includes(query)) ||
+          (v.tag && v.tag.toLowerCase().includes(query))
+        );
+      });
+
+      searchMatches.forEach(v => {
+        const days = calcNaturalDays(v.entryDate);
+        const cat = getStatusCategory(days);
+        countTotal++;
+        if (cat === "danger") countDanger++;
+        else if (cat === "warn") countWarn++;
+        else countOk++;
+      });
+
+      const filtered = searchMatches
+        .filter(v => {
+          if (activeAlertFilter === "all") return true;
+          const cat = getStatusCategory(calcNaturalDays(v.entryDate));
+          return cat === activeAlertFilter;
+        })
+        .sort(compareUrgency);
+
+      const countsByDay = {
+        "Lunes": 0,
+        "Martes": 0,
+        "Miércoles": 0,
+        "Jueves": 0,
+        "Viernes": 0,
+        "Sin asignar": 0
+      };
+
+      filtered.forEach(v => {
+        const day = normalizeDay(v.day);
+        countsByDay[day] = (countsByDay[day] || 0) + 1;
+
+        const days = calcNaturalDays(v.entryDate);
+        const cat = getStatusCategory(days);
+        let statusClass = "";
+        let daysLabel = "Días: —";
+
+        if (days !== null) {
+          daysLabel = days === 1 ? "Día 1" : `Día ${days}`;
+          if (cat === "danger") statusClass = "status-danger";
+          else if (cat === "warn") statusClass = "status-warn";
+        }
+
+        const card = document.createElement("article");
+        card.className = `card ${statusClass}`;
+        card.draggable = true;
+        card.dataset.id = v.id;
+
+        card.innerHTML = `
+          <div class="card-top">
+            <span class="plate">${escapeHTML(v.plate)}</span>
+            <span class="days-badge">${daysLabel}</span>
+          </div>
+          <div class="card-desc">${escapeHTML(v.desc || "Sin descripción")}</div>
+          <div class="card-tag ${v.tag ? "" : "empty"}">🏷️ ${escapeHTML(v.tag)}</div>
+          <div class="card-meta">
+            <span>📅 ${formatDisplayDate(v.entryDate)}</span>
+            <div class="card-controls">
+              <select class="day-select-mini" title="Mover de día" data-move-id="${v.id}">
+                ${allCols.map(d => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}
+              </select>
+              <button class="icon-btn" title="Editar" data-edit-id="${v.id}">✏️</button>
+              <button class="icon-btn del" title="Eliminar" data-del-id="${v.id}">✕</button>
+            </div>
+          </div>
+        `;
+
+        card.addEventListener("dragstart", (e) => {
+          draggedId = v.id;
+          card.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", v.id);
+        });
+
+        card.addEventListener("dragend", () => {
+          draggedId = null;
+          card.classList.remove("dragging");
+          document.querySelectorAll(".column").forEach(c => c.classList.remove("drag-over"));
+        });
+
+        const targetContainer = document.getElementById(`col-${day}`);
+        if (targetContainer) {
+          targetContainer.appendChild(card);
+        }
+      });
+
+      const emptyMsg = activeAlertFilter === "all"
+        ? `Arrastra aquí o pulsa <strong>+</strong>`
+        : `Sin coincidencias para este filtro`;
+
+      DAYS.forEach(day => {
+        const colEl = document.getElementById(`col-${day}`);
+        if (colEl && colEl.children.length === 0) {
+          colEl.innerHTML = `<div class="empty-placeholder">${emptyMsg}</div>`;
+        }
+      });
+
+      const unassignedEl = document.getElementById("col-Sin asignar");
+      if (unassignedEl && unassignedEl.children.length === 0) {
+        const msg = activeAlertFilter === "all"
+          ? "No hay vehículos pendientes de asignar día."
+          : "No hay vehículos pendientes con este filtro.";
+        unassignedEl.innerHTML = `<div class="empty-placeholder" style="grid-column: 1 / -1; padding: 12px;">${msg}</div>`;
+      }
+
+      allCols.forEach(day => {
+        const badge = document.getElementById(`count-${day}`);
+        if (badge) badge.textContent = countsByDay[day] || 0;
+      });
+
+      document.getElementById("statTotal").textContent = countTotal;
+      document.getElementById("statOk").textContent = countOk;
+      document.getElementById("statWarn").textContent = countWarn;
+      document.getElementById("statDanger").textContent = countDanger;
+    }
+
+    function setupDragAndDrop() {
+      document.querySelectorAll(".column").forEach(col => {
+        col.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          col.classList.add("drag-over");
+        });
+
+        col.addEventListener("dragleave", (e) => {
+          if (!col.contains(e.relatedTarget)) {
+            col.classList.remove("drag-over");
+          }
+        });
+
+        col.addEventListener("drop", async (e) => {
+          e.preventDefault();
+          col.classList.remove("drag-over");
+          const id = draggedId || e.dataTransfer.getData("text/plain");
+          const targetDay = col.dataset.day;
+          if (!id || !targetDay) return;
+
+          const idx = vehicles.findIndex(item => item.id === id);
+          if (idx !== -1 && vehicles[idx].day !== targetDay) {
+            vehicles[idx].day = targetDay;
+            renderBoard();
+            await persistVehicles();
+            showToast(`Vehículo ${vehicles[idx].plate} movido a ${targetDay}`);
+          }
+        });
+      });
+    }
+
+    const modal = document.getElementById("vehicleModal");
+    const form = document.getElementById("vehicleForm");
+
+    function openModal(vehicle = null, defaultDay = null) {
+      const initialDay = vehicle
+        ? normalizeDay(vehicle.day)
+        : (defaultDay || getCurrentWorkdayName() || "Lunes");
+
+      document.getElementById("modalTitle").textContent = vehicle ? "Editar vehículo" : "Añadir vehículo al tablero";
+      document.getElementById("vehicleId").value = vehicle ? vehicle.id : "";
+      document.getElementById("fPlate").value = vehicle ? vehicle.plate : "";
+      document.getElementById("fDay").value = initialDay;
+      document.getElementById("fDesc").value = vehicle ? vehicle.desc : "";
+      document.getElementById("fTag").value = vehicle ? vehicle.tag : "";
+      document.getElementById("fEntryDate").value = vehicle ? (vehicle.entryDate || "") : getTodayISO();
+      modal.classList.add("open");
+      setTimeout(() => document.getElementById("fPlate").focus(), 50);
+    }
+
+    function closeModal() {
+      modal.classList.remove("open");
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("vehicleId").value;
+      const plate = document.getElementById("fPlate").value.trim().toUpperCase();
+      const day = document.getElementById("fDay").value;
+      const desc = document.getElementById("fDesc").value.trim();
+      const tag = document.getElementById("fTag").value.trim();
+      const entryDate = document.getElementById("fEntryDate").value;
+
+      if (!plate) return;
+
+      if (id) {
+        const idx = vehicles.findIndex(v => v.id === id);
+        if (idx !== -1) {
+          vehicles[idx] = { ...vehicles[idx], plate, day, desc, tag, entryDate };
+          renderBoard();
+          await persistVehicles();
+          showToast(`Vehículo ${plate} actualizado`);
+        }
+      } else {
+        vehicles.push({
+          id: "v_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          plate,
+          day,
+          desc,
+          tag,
+          entryDate
+        });
+        renderBoard();
+        await persistVehicles();
+        showToast(`Vehículo ${plate} añadido a ${day}`);
+      }
+
+      closeModal();
+    });
+
+    document.getElementById("btnPrevWeek").addEventListener("click", () => {
+      weekOffset -= 1;
+      renderBoard();
+    });
+
+    document.getElementById("btnNextWeek").addEventListener("click", () => {
+      weekOffset += 1;
+      renderBoard();
+    });
+
+    document.getElementById("btnThisWeek").addEventListener("click", () => {
+      weekOffset = 0;
+      renderBoard();
+    });
+
+    document.querySelectorAll(".stat-pill[data-filter]").forEach(pill => {
+      pill.addEventListener("click", () => {
+        const target = pill.dataset.filter;
+        activeAlertFilter = (activeAlertFilter === target && target !== "all") ? "all" : target;
+        renderBoard();
+      });
+    });
+
+    document.getElementById("btnResetFilter").addEventListener("click", () => {
+      activeAlertFilter = "all";
+      renderBoard();
+    });
+
+    document.addEventListener("click", async (e) => {
+      const addDayBtn = e.target.closest("[data-add-day]");
+      if (addDayBtn) {
+        openModal(null, addDayBtn.dataset.addDay);
+        return;
+      }
+
+      const editBtn = e.target.closest("[data-edit-id]");
+      if (editBtn) {
+        const v = vehicles.find(item => item.id === editBtn.dataset.editId);
+        if (v) openModal(v);
+        return;
+      }
+
+      const delBtn = e.target.closest("[data-del-id]");
+      if (delBtn) {
+        const v = vehicles.find(item => item.id === delBtn.dataset.delId);
+        if (v && confirm(`¿Eliminar el vehículo ${v.plate} del tablero?`)) {
+          vehicles = vehicles.filter(item => item.id !== v.id);
+          renderBoard();
+          await persistVehicles();
+          showToast(`Vehículo ${v.plate} eliminado`);
+        }
+      }
+    });
+
+    document.addEventListener("change", async (e) => {
+      const moveSel = e.target.closest("[data-move-id]");
+      if (moveSel) {
+        const idx = vehicles.findIndex(v => v.id === moveSel.dataset.moveId);
+        if (idx !== -1) {
+          vehicles[idx].day = moveSel.value;
+          renderBoard();
+          await persistVehicles();
+          showToast(`Vehículo ${vehicles[idx].plate} movido a ${moveSel.value}`);
+        }
+      }
+    });
+
+    document.getElementById("btnNewVehicle").addEventListener("click", () => openModal(null, null));
+    document.getElementById("btnCloseModal").addEventListener("click", closeModal);
+    document.getElementById("btnCancelModal").addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    document.getElementById("searchInput").addEventListener("input", renderBoard);
+
+    document.getElementById("btnClearAll").addEventListener("click", async () => {
+      if (vehicles.length === 0) return;
+      if (confirm("¿Seguro que quieres vaciar todas las tarjetas del tablero para todo el equipo?")) {
+        vehicles = [];
+        renderBoard();
+        await persistVehicles();
+        showToast("Tablero vaciado");
+      }
+    });
+
+    function parseExcelDate(val) {
+      if (!val) return "";
+      if (val instanceof Date && !isNaN(val)) {
+        const y = val.getFullYear();
+        const m = String(val.getMonth() + 1).padStart(2, "0");
+        const d = String(val.getDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+      }
+      if (typeof val === "number") {
+        const utcDays = Math.floor(val - 25569);
+        const dateObj = new Date(utcDays * 86400 * 1000);
+        if (!isNaN(dateObj)) {
+          const y = dateObj.getUTCFullYear();
+          const m = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
+          const d = String(dateObj.getUTCDate()).padStart(2, "0");
+          return `${y}-${m}-${d}`;
+        }
+      }
+      const str = String(val).trim();
+      const matchDMY = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (matchDMY) {
+        return `${matchDMY[3]}-${matchDMY[2].padStart(2, "0")}-${matchDMY[1].padStart(2, "0")}`;
+      }
+      const matchYMD = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+      if (matchYMD) {
+        return `${matchYMD[1]}-${matchYMD[2].padStart(2, "0")}-${matchYMD[3].padStart(2, "0")}`;
+      }
+      return "";
+    }
+
+    document.getElementById("excelInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (evt) => {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const workbook = XLSX.read(data, { type: "array", cellDates: true });
+          const sheetName = workbook.SheetNames.includes("Tablero") ? "Tablero" : workbook.SheetNames[0];
+          const sheet = workbook.Sheets[sheetName];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+
+          let headerRowIdx = -1;
+          for (let i = 0; i < rows.length; i++) {
+            const firstCell = String(rows[i][0] || "").trim().toLowerCase();
+            if (firstCell === "matrícula" || firstCell === "matricula") {
+              headerRowIdx = i;
+              break;
+            }
+          }
+
+          if (headerRowIdx === -1) {
+            alert("No se encontró la tabla de vehículos con la columna 'Matrícula' en el Excel.");
+            return;
+          }
+
+          const imported = [];
+          for (let r = headerRowIdx + 1; r < rows.length; r++) {
+            const row = rows[r];
+            const plate = String(row[0] || "").trim().toUpperCase();
+            if (!plate) continue;
+
+            const desc = String(row[1] || "").trim();
+            const day = normalizeDay(row[2]);
+            const tag = String(row[3] || "").trim();
+            const entryDate = parseExcelDate(row[4]);
+
+            imported.push({
+              id: "v_" + Date.now() + "_" + r + "_" + Math.random().toString(36).slice(2, 5),
+              plate,
+              desc,
+              day,
+              tag,
+              entryDate
+            });
+          }
+
+          if (imported.length === 0) {
+            alert("El archivo Excel no contiene filas con matrícula rellena.");
+            return;
+          }
+
+          if (vehicles.length > 0) {
+            const replace = confirm(
+              `Se han leído ${imported.length} vehículos del Excel.\n\nPulsa ACEPTAR para reemplazar el tablero actual o CANCELAR para añadirlos a los existentes.`
+            );
+            vehicles = replace ? imported : [...vehicles, ...imported];
+          } else {
+            vehicles = imported;
+          }
+
+          advanceVehiclesToCurrentDay();
+          renderBoard();
+          await persistVehicles();
+          showToast(`Importados ${imported.length} vehículos y sincronizados`);
+        } catch (err) {
+          console.error(err);
+          alert("Error al leer el archivo Excel. Comprueba que sea un .xlsx válido.");
+        } finally {
+          e.target.value = "";
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    document.getElementById("btnExportExcel").addEventListener("click", () => {
+      const wb = XLSX.utils.book_new();
+      const sortedForExport = [...vehicles].sort(compareUrgency);
+      const monday = getMondayOfWeek(weekOffset);
+
+      const byDay = {
+        Lunes: [],
+        Martes: [],
+        Miércoles: [],
+        Jueves: [],
+        Viernes: []
+      };
+
+      sortedForExport.forEach(v => {
+        const d = normalizeDay(v.day);
+        if (byDay[d]) {
+          const days = calcNaturalDays(v.entryDate);
+          const cardText = [
+            `MATRÍCULA: ${v.plate}`,
+            v.desc || "",
+            `DÍAS: ${days === null ? "—" : days}`,
+            `ETIQUETA: ${v.tag || ""}`
+          ].join("\n");
+          byDay[d].push(cardText);
+        }
+      });
+
+      const maxCards = Math.max(1, ...DAYS.map(d => byDay[d].length));
+
+      const dayHeadersWithDates = DAYS.map((dayName, idx) => {
+        const dObj = new Date(monday);
+        dObj.setDate(monday.getDate() + idx);
+        return `${dayName.toUpperCase()} ${formatDMY(dObj)}`;
+      });
+
+      const aoa = [
+        ["PLANIFICACIÓN DEL TALLER", "", "", "", "", ""],
+        ["Tablero sencillo: añade cada vehículo en la tabla inferior y selecciona el día para colocarlo.", "", "", "", "", ""],
+        ["", "", "", "", "", ""],
+        [...dayHeadersWithDates, ""]
+      ];
+
+      for (let i = 0; i < maxCards; i++) {
+        aoa.push([
+          byDay["Lunes"][i] || "",
+          byDay["Martes"][i] || "",
+          byDay["Miércoles"][i] || "",
+          byDay["Jueves"][i] || "",
+          byDay["Viernes"][i] || "",
+          ""
+        ]);
+      }
+
+      aoa.push(["", "", "", "", "", ""]);
+      aoa.push(["VEHÍCULOS · AÑADE O MODIFICA AQUÍ", "", "", "", "", ""]);
+      aoa.push(["El contador usa días naturales y cuenta la fecha de entrada como día 1. Día 5 naranja · Día 6 o más rojo.", "", "", "", "", ""]);
+      aoa.push(["Matrícula", "Reparación / descripción", "Día", "Etiqueta / aviso", "Fecha de entrada", "Tarjeta"]);
+
+      sortedForExport.forEach(v => {
+        const days = calcNaturalDays(v.entryDate);
+        const cardFormulaText = `MATRÍCULA: ${v.plate}\n${v.desc || ""}\nDÍAS: ${days === null ? "—" : days}\nETIQUETA: ${v.tag || ""}`;
+        const dayVal = DAYS.includes(v.day) ? v.day : "";
+        aoa.push([
+          v.plate,
+          v.desc || "",
+          dayVal,
+          v.tag || "",
+          v.entryDate || "",
+          cardFormulaText
+        ]);
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws["!cols"] = [
+        { wch: 24 },
+        { wch: 30 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 34 }
+      ];
+
+      XLSX.utils.book_append_sheet(wb, ws, "Tablero");
+      XLSX.writeFile(wb, `Planificador_Taller_${getTodayISO()}.xlsx`);
+      showToast("Excel exportado correctamente");
+    });
+
+    setInterval(() => {
+      if (advanceVehiclesToCurrentDay()) {
+        renderBoard();
+        persistVehicles();
+      }
+    }, 15 * 60 * 1000);
+
+    loadLocalBackup();
+    advanceVehiclesToCurrentDay();
+    setupDragAndDrop();
+    renderBoard();
+  </script>
+</body>
+</html>
